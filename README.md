@@ -1,195 +1,51 @@
-# Health Product Automator
+# Stock monitor and order automation
 
-An automated system for monitoring health product availability and placing orders when products come back in stock. Built with ethical scraping practices and compliance features.
+A Node.js tool that watches a product's stock status on a B2B wholesaler ordering portal and places an order as soon as it is back in stock. It was built for a customer who needed to reorder a specific health-care product that was often out of stock. It runs on Heroku during Swedish working hours and is controlled from a small web dashboard.
 
-## Features
+## How it works
 
-- **24/7 Product Monitoring**: Continuously monitors product availability
-- **Smart Scheduling**: Active monitoring during business hours (7AM-7PM weekdays)
-- **Automated Ordering**: Places orders when conditions are met
-- **Real-time Dashboard**: Web interface with live updates
-- **Email Notifications**: Alerts for successful orders and stock changes
-- **Rate Limiting**: Respectful scraping with delays and limits
-- **Configuration Management**: Easy setup and customization
+1. A headless browser (Puppeteer) logs in to the portal with the account credentials from the environment.
+2. During working hours it opens the product page at randomised intervals and reads the stock status text.
+3. When the product is available, it adds the configured quantity to the cart and goes through checkout.
+4. An Express server provides a dashboard with live status over WebSockets, plus endpoints to start and stop the automation.
+5. `node-schedule` starts the automation at 07:00 and stops it at 18:00 on weekdays, skipping a hard-coded list of Swedish public holidays (2024 dates only).
 
-## Quick Start
+## Tech stack
 
-### Local Development
+Node.js 18+, Puppeteer (Playwright for some of the test scripts), Express, ws, node-schedule, winston. Deployed on Heroku.
 
-1. **Clone and install dependencies:**
-   ```bash
-   git clone <your-repo-url>
-   cd health-product-automator
-   npm install
-   ```
+## Running locally
 
-2. **Configure environment variables:**
-   ```bash
-   cp .env.example .env
-   # Edit .env with your settings
-   ```
-
-3. **Start the application:**
-   ```bash
-   npm run dev
-   ```
-
-4. **Access the dashboard:**
-   Open http://localhost:3000 in your browser
-
-### Heroku Deployment
-
-1. **Deploy to Heroku:**
-   ```bash
-   heroku create your-app-name
-   heroku addons:create heroku-postgresql:essential-0
-   git push heroku main
-   ```
-
-2. **Configure environment variables:**
-   ```bash
-   heroku config:set TARGET_WEBSITE_URL=https://example.com
-   heroku config:set LOGIN_URL=https://example.com/login
-   heroku config:set USERNAME=your-username
-   heroku config:set PASSWORD=your-password
-   # ... add other variables as needed
-   ```
-
-## Configuration
-
-### Required Environment Variables
-
-- `TARGET_WEBSITE_URL`: Main website to monitor
-- `LOGIN_URL`: Login page URL
-- `USERNAME`: Your account username
-- `PASSWORD`: Your account password
-- `NOTIFICATION_EMAIL`: Email for notifications
-
-### CSS Selectors (customize based on target website)
-
-- `USERNAME_SELECTOR`: CSS selector for username field
-- `PASSWORD_SELECTOR`: CSS selector for password field
-- `LOGIN_BUTTON_SELECTOR`: CSS selector for login button
-- `STOCK_SELECTOR`: CSS selector for stock status
-
-### Order Configuration
-
-- `AUTO_ORDER_ENABLED`: Enable/disable automatic ordering
-- `MAX_ORDER_AMOUNT`: Maximum price per order
-- `QUANTITY_PER_ORDER`: Items to order per product
-- `ACTIVE_START_HOUR`: Start of active monitoring (0-23)
-- `ACTIVE_END_HOUR`: End of active monitoring (0-23)
-
-## Usage
-
-### Adding Products to Monitor
-
-1. Access the web dashboard
-2. Click "Add Product"
-3. Fill in:
-   - Product name
-   - Product URL
-   - Stock status CSS selector
-   - Maximum price (optional)
-
-### Monitoring Schedule
-
-- **Active Hours**: 7AM-7PM weekdays - checks every 5 minutes
-- **Passive Hours**: All other times - checks every 30 minutes
-- **Manual Checks**: Available via dashboard button
-
-### Order Automation
-
-Orders are placed automatically when:
-- Product comes in stock
-- Price is within configured limits
-- Daily order limits not exceeded
-- Rate limits respected (30 minutes between same product orders)
-
-## Safety Features
-
-- **Rate Limiting**: Prevents excessive requests
-- **Daily Limits**: Configurable daily order limits
-- **Price Controls**: Maximum price thresholds
-- **Manual Confirmation**: Optional manual order approval
-- **Error Handling**: Comprehensive logging and recovery
-
-## Email Notifications
-
-Configure SMTP settings for notifications:
-- Order confirmations
-- Stock alerts
-- Error notifications
-- Daily reports
-
-For Gmail, use an App Password:
-1. Enable 2FA on your Google account
-2. Generate an App Password
-3. Use the App Password as `SMTP_PASS`
-
-## Legal and Ethical Use
-
-This tool is designed for legitimate wholesale/retail purchasing and must be used in compliance with:
-- Website Terms of Service
-- Rate limiting and respectful scraping practices
-- Local and international laws regarding automated purchasing
-- No resale of restricted or regulated products
-
-**Important**: Always verify that your use case complies with the target website's terms of service and applicable laws.
-
-## Project Structure
-
-```
-health-product-automator/
-├── src/
-│   ├── app.js              # Main application server
-│   ├── config/             # Configuration management
-│   ├── scrapers/           # Web scraping logic
-│   ├── orders/             # Order automation
-│   ├── scheduler/          # Job scheduling
-│   ├── notifications/      # Email/SMS alerts
-│   └── utils/              # Logging and utilities
-├── public/                 # Web dashboard assets
-├── tests/                  # Test files
-└── deploy/                 # Deployment configuration
-```
-
-## API Endpoints
-
-- `GET /api/status` - System status and statistics
-- `POST /api/config` - Update configuration
-- `POST /api/products` - Add new product to monitor
-- `GET /api/logs` - Recent log entries
-- `POST /api/manual-check` - Trigger manual check
-
-## Troubleshooting
-
-### Common Issues
-
-1. **Login Failures**: Verify selectors match the website structure
-2. **Product Not Found**: Check product URL and stock selector
-3. **Order Failures**: Verify checkout flow selectors
-4. **Email Issues**: Confirm SMTP settings and App Password
-
-### Debug Mode
-
-Run with debug logging:
 ```bash
-NODE_ENV=development npm start
+npm install
+cp .env.example .env     # then fill in the values
+npm start                # dashboard on http://localhost:3000
 ```
 
-### Heroku Logs
+Main environment variables (names only): `MEPIFORM_USERNAME`, `MEPIFORM_PASSWORD`, `PORT`, `HEADLESS_MODE`, `HEROKU_MODE`, `GOOGLE_CHROME_BIN`. `.env.example` lists further options from the generic monitor in `src/` (login URL and CSS selectors, order limits, active hours, SMTP).
 
-View application logs:
+Server endpoints: `GET /health`, `GET /start-automation`, `GET /stop-automation`, `GET /automation-status`.
+
+## Deployment
+
 ```bash
-heroku logs --tail -a your-app-name
+./deploy-mepiform-heroku.sh
 ```
 
-## Support
+The `Procfile` defines a `web` process (dashboard and scheduler) and a separate `scheduler` process. See `HEROKU-DEPLOYMENT.md` for details.
 
-For issues and feature requests, please create an issue in the GitHub repository.
+## Project layout
+
+- `mepiform-heroku-server.js`: entry point (Express server, work-hours scheduling)
+- `mepiform-order-system.js`: login, stock check and ordering
+- `mepiform-monitor-dashboard.js`: dashboard and WebSocket updates
+- `src/`: an earlier, generic version of the monitor with configurable selectors
+- The many `test-*.js` and `*-login*.js` files at the root are one-off scripts from finding the portal's login flow and selectors.
+
+## Use
+
+Automated ordering should only be used with the portal operator's permission and within its terms of service.
 
 ## License
 
-This project is licensed under the MIT License - see the LICENSE file for details.// force rebuild 1757334434
-// force rebuild 1757334852
+This project is licensed under the MIT License.
